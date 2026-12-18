@@ -40,3 +40,18 @@ test('unrelated questions and generic words do not produce guesses', () => {
     assert.deepEqual(ids(query), [], query);
   }
 });
+
+test('distinguish a request to move a meeting from questions about duration or cancellation', () => {
+  assert.deepEqual(ids('can I change the time of a mentor session?'), ['F017']);
+  assert.deepEqual(ids('how long is a session?'), ['F004']);
+  assert.deepEqual(ids('how do I cancel a mentor session?'), []);
+  assert.deepEqual(ids('when is my next mentor session?'), []);
+  assert.deepEqual(ids('how can I contact my mentor?'), []);
+  assert.deepEqual(ids('how can I get in touch with my coach?'), ['F006']);
+});
+
+test('a question about workshop pricing is not a question about its schedule', () => {
+  assert.deepEqual(ids('workshop timings'), ['F009']);
+  assert.deepEqual(ids('what are the fees for workshops?'), []);
+  assert.deepEqual(ids('how much does the Alcovia programme cost?'), []);
+});
