@@ -55,3 +55,38 @@ test('a question about workshop pricing is not a question about its schedule', (
   assert.deepEqual(ids('what are the fees for workshops?'), []);
   assert.deepEqual(ids('how much does the Alcovia programme cost?'), []);
 });
+
+test('a personal break from the programme is different from the winter closure', () => {
+  for (const query of ['take a break from the programme for exams', 'a break for my exams',
+    'can I take a break from the program?', 'a break while travelling']) {
+    assert.deepEqual(ids(query), ['F011'], query);
+  }
+  assert.deepEqual(ids('When is the programme winter break?'), ['F016']);
+  assert.deepEqual(ids('break'), []);
+  assert.deepEqual(ids('is there a summer break?'), []);
+  assert.deepEqual(ids('is there a summer break in the programme?'), []);
+  assert.deepEqual(ids('when is the programme break?'), []);
+});
+
+test('everyday phrasing finds the current public answer', () => {
+  for (const [query, expected] of [
+    ['money back', 'F018'], ['Can I get my fees back?', 'F018'],
+    ['what time are workshops?', 'F009'], ['workshop times', 'F009'], ['what time do workshops start?', 'F009'],
+    ['talk to my coach', 'F006'], ['How can I speak with my coach?', 'F006'],
+    ['my kid skips a session', 'F005'], ['we skipped a mentor session', 'F005'],
+  ]) {
+    assert.deepEqual(ids(query, 'parent'), [expected], query);
+  }
+  assert.deepEqual(ids('talk to my mentor'), []);
+  assert.deepEqual(ids('I skipped lunch'), []);
+  assert.deepEqual(ids('Can I get money back for a missed session?'), []);
+});
+
+test('a bare discount query finds the sibling policy without exposing retention offers', () => {
+  for (const role of ['teen', 'parent', 'coach']) {
+    assert.deepEqual(ids('discount', role), ['F015']);
+    assert.deepEqual(ids('group discount', role), []);
+  }
+  assert.deepEqual(ids('retention discount', 'parent'), []);
+  assert.deepEqual(ids('retention discount', 'coach'), ['F020']);
+});
