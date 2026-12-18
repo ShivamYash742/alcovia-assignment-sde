@@ -5,6 +5,10 @@ import { searchFaqs } from './faq.js';
 import { getProgress, getRoadmap, listSessions, listStudents, loadRecords, publicSession } from './records.js';
 import { proposeMove } from './scheduling.js';
 
+function monthKey(studentId, timestamp) {
+  return studentId + ':' + timestamp.slice(0, 7);
+}
+
 export class ToolService {
   records = loadRecords();
   counts = new Map();
@@ -14,7 +18,7 @@ export class ToolService {
     this.logPath = logPath;
     if (existsSync(logPath)) {
       for (const line of readFileSync(logPath, 'utf8').split('\n')) {
-        if (line) this.apply(JSON.parse(line));
+        if (line) this.#apply(JSON.parse(line));
       }
     }
   }
@@ -28,12 +32,12 @@ export class ToolService {
   }
 
   // Use the same path on restart and just after appending a successful action.
-  apply({ tool, data, timestamp }) {
+  #apply({ tool, data, timestamp }) {
     this.counts.set(tool, (this.counts.get(tool) ?? 0) + 1);
     if (tool === 'reschedule_session') {
       const { session_id, student_id, start } = data.session;
       this.records.sessions.get(session_id).start = start;
-      const key = student_id + ':' + timestamp.slice(0, 7);
+      const key = monthKey(student_id, timestamp);
       this.moves.set(key, (this.moves.get(key) ?? 0) + 1);
     }
   }
@@ -53,7 +57,7 @@ export class ToolService {
     const session = db.sessions.get(args.session_id);
     const student_id = tool === 'reschedule_session' ? session?.student_id : args.student_id;
     if (!account.ids.has(student_id)) {
-      throw new ToolError('forbidden', 'This record is outside the caller’s access.');
+      throw new ToolError('forbidden', 'The caller cannot access this record.');
     }
 
     switch (tool) {
@@ -65,7 +69,7 @@ export class ToolService {
     const sequence = String((this.counts.get(tool) ?? 0) + 1).padStart(4, '0');
     let data;
     if (tool === 'reschedule_session') {
-      const used = this.moves.get(student_id + ':' + db.now.slice(0, 7)) ?? 0;
+      const used = this.moves.get(monthKey(student_id, db.now)) ?? 0;
       const moved = proposeMove(db, session, args.new_datetime, used);
       data = { session: publicSession(moved) };
     } else if (tool === 'escalate_to_coach') {
@@ -80,7 +84,7 @@ export class ToolService {
     // Keep check, append and update synchronous in this single Node process.
     const event = { tool, timestamp: db.now, caller_id, role, args, data };
     appendFileSync(this.logPath, JSON.stringify(event) + '\n', { mode: 0o600 });
-    this.apply(event);
+    this.#apply(event);
     return data;
   }
 }

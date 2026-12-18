@@ -22,8 +22,9 @@ export const tools = [
     { student_id }),
 
   tool('list_sessions',
-    'Find session IDs, India times and family summaries, earliest first. Use upcoming for the ' +
-    'next scheduled session. Past uses start time. Omit status to include all cancellations.',
+    'Find session IDs, times in IST (UTC+05:30) and family summaries, earliest first. ' +
+    'Use upcoming for the next scheduled session. Past uses start time. Omit status for all ' +
+    'sessions, including cancellations. A null summary means no family summary is available.',
     { student_id, status: text('Optional time filter.', { enum: ['upcoming', 'past'] }) }, ['student_id']),
 
   tool('get_progress',
@@ -42,8 +43,8 @@ export const tools = [
 
   tool('reschedule_session',
     'Move one confirmed upcoming session. Check list_sessions first. Both starts need 12 hours ' +
-    'of notice. Three moves per student per month. On invalid_request, check the time or ask ' +
-    'for another slot. On forbidden, stop.',
+    'of notice. Three moves per student per month. Avoid the winter break (30 Dec to 3 Jan IST). ' +
+    'On invalid_request, check the reason before proposing another slot. On forbidden, stop.',
     {
       session_id: text('The exact session ID selected from list_sessions.'),
       new_datetime: text('Agreed time with offset, e.g. 2026-12-28T17:30:00+05:30. ' +
