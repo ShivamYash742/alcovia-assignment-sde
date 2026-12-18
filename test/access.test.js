@@ -3,31 +3,51 @@ import assert from 'node:assert/strict';
 import { readData } from '../src/records.js';
 import { fixture } from '../test-support/fixture.js';
 
-test('each account sees exactly its own students', t => {
-  const { call } = fixture(t);
+function* accounts() {
   for (const table of ['students', 'parents', 'coaches']) {
     for (const row of readData(table)) {
-      const id = row.parent_id ?? row.student_id ?? row.coach_id;
-      const expected = row.student_ids ?? [row.student_id];
-      const actual = call(id, 'list_students').students.map(s => s.student_id);
-      assert.deepEqual(actual.sort(), [...expected].sort(), id);
+      const caller = row.parent_id ?? row.student_id ?? row.coach_id;
+      yield { caller, allowed: row.student_ids ?? [row.student_id] };
     }
+  }
+}
+
+test('each account sees exactly its own students', t => {
+  const { call } = fixture(t);
+  for (const { caller, allowed } of accounts()) {
+    const actual = call(caller, 'list_students').students.map(s => s.student_id);
+    assert.deepEqual(actual.sort(), [...allowed].sort(), caller);
   }
 });
 
-test('siblings, unrelated parents and unassigned coaches cannot read or act for ST006', t => {
+test('every account is denied reads and writes for every unrelated student', t => {
   const { call, events } = fixture(t);
-  const student_id = 'ST006';
-  for (const caller of ['ST005', 'P001', 'C01']) {
-    for (const [tool, args] of [
-      ['get_roadmap', { student_id }],
-      ['list_sessions', { student_id }],
-      ['get_progress', { student_id }],
-      ['log_feedback', { student_id, text: 'wrong student' }],
-      ['escalate_to_coach', { student_id, reason: 'support', summary: 'wrong student' }],
-      ['reschedule_session', { session_id: 'S003', new_datetime: '2026-12-28T19:00:00+05:30' }],
-    ]) {
-      assert.throws(() => call(caller, tool, args), { code: 'forbidden' }, caller + ' ' + tool);
+  const students = readData('students');
+  for (const { caller, allowed } of accounts()) {
+    for (const { student_id } of students) {
+      if (allowed.includes(student_id)) continue;
+      for (const [tool, args] of [
+        ['get_roadmap', { student_id }],
+        ['list_sessions', { student_id }],
+        ['get_progress', { student_id }],
+        ['log_feedback', { student_id, text: 'wrong student' }],
+        ['escalate_to_coach', { student_id, reason: 'support', summary: 'wrong student' }],
+      ]) {
+        assert.throws(() => call(caller, tool, args), { code: 'forbidden' }, `${caller} ${tool} ${student_id}`);
+      }
+    }
+  }
+  assert.deepEqual(events(), []);
+});
+
+test('session IDs cannot bypass the same access check, even on cancelled or past sessions', t => {
+  const { move, events } = fixture(t);
+  const sessions = readData('sessions');
+  for (const { caller, allowed } of accounts()) {
+    for (const { student_id, session_id } of sessions) {
+      if (allowed.includes(student_id)) continue;
+      assert.throws(() => move(caller, session_id, '2026-12-28T19:00:00+05:30'),
+        { code: 'forbidden' }, `${caller} ${session_id}`);
     }
   }
   assert.deepEqual(events(), []);

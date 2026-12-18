@@ -13,6 +13,17 @@ test('cancelled, completed, past and short-notice sessions cannot move', t => {
   assert.deepEqual(events(), []);
 });
 
+test('pausing a student preserves history and support but blocks a new booking', t => {
+  const { service, call, move } = fixture(t);
+  assert.equal(call('P013', 'list_students').students[0].status, 'paused');
+  assert.ok(call('P013', 'list_sessions', { student_id: 'ST013', status: 'past' }).sessions.length);
+  call('P013', 'log_feedback', { student_id: 'ST013', text: 'I need help with my pause.' });
+
+  // Model an account paused after a session was already booked.
+  service.records.students.get('ST001').status = 'paused';
+  assert.throws(() => move('P001', 'S001', '2026-12-28T14:00:00+05:30'), /active/);
+});
+
 test('reject malformed dates, unchanged instants, past and near-term targets without writing', t => {
   const { call, move, events } = fixture(t);
   for (const time of ['next Friday', '2026-12-45T10:00:00+05:30', '2026-12-25T24:00:00Z',
